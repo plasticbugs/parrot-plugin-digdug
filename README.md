@@ -28,7 +28,7 @@ Namco's 1982 arcade game, played from your own MAME set. Dig through the dirt, p
 - TinyUSB, by Ha Thach and contributors, MIT: <https://github.com/hathach/tinyusb>
 - Raspberry Pi Pico SDK, BSD 3-Clause: <https://github.com/raspberrypi/pico-sdk>
 
-Dig Dug is a trademark of its owner. The plugin has none of its ROMs and needs your own.
+Dig Dug is a trademark of its owner. This plugin isn't made or approved by them. It has none of the game's ROMs and needs your own.
 
 ## License
 
