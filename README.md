@@ -28,7 +28,7 @@ Namco's 1982 arcade game, played from your own MAME set. Dig through the dirt, p
 - TinyUSB, by Ha Thach and contributors, MIT: <https://github.com/hathach/tinyusb>
 - Raspberry Pi Pico SDK, BSD 3-Clause: <https://github.com/raspberrypi/pico-sdk>
 
-Dig Dug is Namco's game. The plugin has none of its ROMs and needs your own.
+Dig Dug is a trademark of its owner. The plugin has none of its ROMs and needs your own.
 
 ## License
 
@@ -36,7 +36,7 @@ BSD 3-Clause. Source: <https://github.com/plasticbugs/parrot-plugin-digdug>
 
 ## How it differs from the arcade
 
-- The play area is scaled to 3/4 to fit the TV's 192 lines, and the score, high score, lives and round are moved into the side margins at the arcade's own size.
+- The play area is scaled to 3/4 to fit the TV's 192 lines, and the score, high score, lives and round are moved into the side margins at the arcade's size.
 - The console shows two colours in each 8-pixel run and has 15 colours. The dirt's bands are dark yellow, light red, medium red and dark red, and the later rounds' grey dirt is grey and black. Text scaled to 3/4 can lose a stroke (PLAYER 1, READY).
 - The console shows about 40 pictures a second (the arcade has 60), fewer when much of the screen changes at once. The game itself always runs at full speed, and so does its sound.
 - The sound chip is MAME's, cycle for cycle, played through the console's sound chip as samples, about 5,900 a second.
