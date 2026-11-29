@@ -9,10 +9,12 @@
 #include "wsg/wsg.h"
 
 #define DDSND_LEAD 2600                 // the board's cycles the samples are made behind it
-// MAME's route gain (0.90 x 10 / 16) and the DAC's levels for MAME's 1.0
+// MAME's route gain (0.90 x 10 / 16) and the DAC's levels for MAME's 1.0:
+// 1,900 measures -23.0 dBFS with tools/loudness.sh, inside the cartridges'
+// range (lib/wsg's Mappy uses 2,000)
 #define DDSND_ROUTE 0.5625f
 #ifndef DDSND_LEVELS
-#define DDSND_LEVELS 700.0f
+#define DDSND_LEVELS 1900.0f
 #endif
 
 typedef struct {

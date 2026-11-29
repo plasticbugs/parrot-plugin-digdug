@@ -58,6 +58,8 @@ void bench_mark(void) {
     }
 }
 #else
+// (armcount stops at bench_mark's first instruction and goes on from where
+// it returns, so nothing in it runs there)
 void __attribute__((noinline)) bench_mark(void) { __asm volatile("" ::: "memory"); }
 #endif
 
@@ -75,11 +77,24 @@ int main(void) {
         for (;;) bench_mark();
     }
     ddg_start(NULL);
+#if defined BENCH_READOUT && !defined BENCH_HOST
+    uint32_t shown = 0;
+#endif
     for (;;) {
         ddg_in_t in;
         controls(lists, &in);
         (void)ddg_list(list, &in);
         lists++;
+#if defined BENCH_READOUT && !defined BENCH_HOST
+        // 4 cycles a turn on armcount's model (subs 1, a taken branch 3)
+        uint32_t turns = 0;
+        if (lists == 200) turns = 1000 * 250;
+        if (lists == 600 || lists == 900 || lists == 1500) {
+            turns = (ddg_screen.stats.pictures - shown) * 250;
+            shown = ddg_screen.stats.pictures;
+        }
+        if (turns) __asm volatile("1: subs %0, %0, #1\n bne 1b" : "+r"(turns)::"cc");
+#endif
         bench_mark();
     }
 }

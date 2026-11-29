@@ -68,15 +68,21 @@ static void text(int col, int row, const char *s, uint8_t colour) {
     }
 }
 
+// what the game wants, why it can't start, and the controls
 static void __attribute__((noreturn)) stop(const char *l1, const char *l2, const char *l3, const char *note) {
     arc_screen_init(&ddg_screen);
     static const uint8_t black[8] = {ARC_BLACK, ARC_BLACK, ARC_BLACK, ARC_BLACK, ARC_BLACK, ARC_BLACK, ARC_BLACK, ARC_BLACK};
     for (unsigned a = 0; a < ARC_BYTES; a++) arc_screen_span(&ddg_screen, a, black);
-    text(3, 3, "DIG DUG", 11);
-    text(3, 6, l1, 15);
-    text(3, 7, l2, 15);
-    text(3, 9, l3, 14);
-    text(3, 20, "RESET: BACK TO THE MENU", 14);
+    text(3, 2, "DIG DUG", 11);
+    text(3, 5, l1, 15);
+    text(3, 6, l2, 15);
+    text(3, 8, l3, 14);
+    static const char *const keys[][2] = {{"STICK", "DIG AND WALK"}, {"FIRE", "PUMP"}, {"* OR #", "COIN"},
+                                          {"1 OR 2", "PLAYERS"}, {"RESET", "BACK TO THE MENU"}};
+    for (int i = 0; i < 5; i++) {
+        text(3, 12 + 2 * i, keys[i][0], 11);
+        text(11, 12 + 2 * i, keys[i][1], 15);
+    }
     for (unsigned b = 0; b < ARC_BYTES / 256; b++) arc_screen_band(&ddg_screen, b);
     arc_dac_init(&ddg_dac);
     cvf_note(note);
