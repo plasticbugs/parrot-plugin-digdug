@@ -9,8 +9,8 @@
 // right one.
 //
 // A picture is drawn in parts, all from the state kept at one VBLANK:
-// part 0 the margins, parts 1-8 the play area's rows of 32 lines (24 on
-// the console). Only what changed since the last picture is drawn again:
+// part 0 the margins, then the play area's rows of 32 lines (24 on the
+// console), each in DDCV_SPLIT parts. Only what changed since the last picture is drawn again:
 // the cells whose text changed, and where the sprites were or are.
 #pragma once
 #include <stdbool.h>
@@ -21,7 +21,12 @@
 #include "ddvideo.h"
 
 #define DDCV_X     48                   // the play area's left edge on the console
-#define DDCV_PARTS 9                    // the margins, then 8 rows of the play area
+// the margins, then each of the play area's 8 rows of blocks in DDCV_SPLIT
+// parts (DDCV_SPLIT 1 or 2: blocks 0-3 and 4-6)
+#ifndef DDCV_SPLIT
+#define DDCV_SPLIT 2
+#endif
+#define DDCV_PARTS (1 + 8 * DDCV_SPLIT)
 
 // all of the screen to be drawn, the margins black
 void ddcv_init(arc_screen_t *s);

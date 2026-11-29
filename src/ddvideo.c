@@ -210,6 +210,18 @@ DDV_HOT void ddv_render(const dd_vstate_t *v, const ddv_frame_t *f, uint8_t *out
                 if (bfy) brow = (uint16_t)rev2(brow, 8);
                 if (tfy) frow = rev8(frow);
                 uint8_t *o = out + (y - oy) * stride;
+                if (xb - xa == 8 && !frow) {    // (most rows: all 8, no text)
+                    uint8_t *q = o + xa - ox;
+                    q[0] = bc[brow >> 14 & 3];
+                    q[1] = bc[brow >> 12 & 3];
+                    q[2] = bc[brow >> 10 & 3];
+                    q[3] = bc[brow >> 8 & 3];
+                    q[4] = bc[brow >> 6 & 3];
+                    q[5] = bc[brow >> 4 & 3];
+                    q[6] = bc[brow >> 2 & 3];
+                    q[7] = bc[brow & 3];
+                    continue;
+                }
                 for (int x = xa; x < xb; x++) {
                     const int qx = x & 7;
                     o[x - ox] = ((frow >> (7 - qx)) & 1) ? (uint8_t)fcolour : bc[(brow >> (14 - 2 * qx)) & 3];

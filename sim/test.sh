@@ -117,7 +117,7 @@ tree() {
 # its note ('note "Saved"'), PSG bytes ('psg 9F'), MIDI ('midi 90 3C').
 # Dig Dug plays from the user's own MAME set, which never goes in the
 # repository: digdug-play wants DIGDUG_ZIP=path/to/digdug.zip.
-dd_opts="--src ../lib/namco/namco.c --src ../lib/wsg/wsg.c --src ../lib/resnet/resnet.c --src ../lib/arcade/arc*.c"
+dd_opts="--src ../lib/wsg/wsg.c --src ../lib/resnet/resnet.c --src ../lib/arcade/arc*.c"
 if wanted digdug; then
     # shellcheck disable=SC2086
     run digdug-nocard "$kit/src" $dd_opts --ms 1500

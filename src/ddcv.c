@@ -302,30 +302,35 @@ DDCV_HOT void ddcv_part(arc_screen_t *s, int p) {
     }
     // the play area's row of blocks by: 32 of the arcade's lines (cells
     // tr0 to tr0 + 3) to 24 of the console's, in 7 blocks of 32 x 32 to 24 x 24
-    const int by = p - 1, tr0 = 2 + 4 * by;
+    const int by = (p - 1) / DDCV_SPLIT, half = (p - 1) % DDCV_SPLIT, tr0 = 2 + 4 * by;
+    const bool last_part = half == DDCV_SPLIT - 1;
+    const int bx0 = DDCV_SPLIT == 1 || half == 0 ? 0 : 4, bx1 = DDCV_SPLIT == 1 || half == 1 ? 7 : 4;
     uint32_t rows = 0;
     for (int tr = tr0; tr < tr0 + 4; tr++) {
         rows |= dirty[tr];
-        dirty[tr] = 0;
+        if (last_part) dirty[tr] = 0;
     }
     if (!rows) return;
-    for (int bx = 0; bx < 7; bx++) {
+    for (int bx = bx0; bx < bx1; bx++) {
         // a block is drawn again if a cell in it changed, or the one either
-        // side of it (cvscale34 looks a pixel past each side); it's drawn
-        // from the arcade's cells 4 bx - 1 to 4 bx + 4, those either side
-        // for that look past
+        // side of it (cvscale34 looks a pixel past each side). src holds
+        // the arcade's x from x0 = 32 bx - 8; the block's 32 columns are 8
+        // to 39, and cvscale34 reads 7 to 40, so those are drawn (and
+        // outside the picture, 0)
         if (!(rows & ((uint32_t)(0x3fu << (4 * bx)) >> 1))) continue;
         static uint8_t src[32][48], out[24][30];
-        const int x0 = 32 * bx - 8, xa = x0 < 0 ? 0 : x0, xb = x0 + 48 > DDV_W ? DDV_W : x0 + 48;
-        if (xa > x0) memset(src, 0, sizeof src);
-        else if (xb < x0 + 48)
-            for (int y = 0; y < 32; y++) memset(&src[y][xb - x0], 0, (size_t)(x0 + 48 - xb));
+        const int x0 = 32 * bx - 8, xa = x0 + 7 < 0 ? 0 : x0 + 7, xb = x0 + 41 > DDV_W ? DDV_W : x0 + 41;
+        if (xa > x0 + 7)
+            for (int y = 0; y < 32; y++) src[y][7] = 0;
+        if (xb < x0 + 41)
+            for (int y = 0; y < 32; y++) src[y][40] = 0;
         ddv_render(&cur, &frame, &src[0][0], 48, x0, tr0 * 8, xa, tr0 * 8, xb, tr0 * 8 + 32);
         cvscale34(&src[0][0], 48, 48, 32, 8, 40, &out[0][0], 30);
         for (int y = 0; y < 24; y++)
             for (int k = 0; k < 3; k++) run(s, at(DDCV_X + 24 * bx + 8 * k, 24 * by + y), &out[y][6 + 8 * k], play_tms);
     }
-    for (int b = 3 * by; b < 3 * by + 3; b++) arc_screen_band(s, (unsigned)b);
+    if (last_part)
+        for (int b = 3 * by; b < 3 * by + 3; b++) arc_screen_band(s, (unsigned)b);
 }
 
 void ddcv_picture(arc_screen_t *s, const dd_vstate_t *v) {

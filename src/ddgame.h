@@ -18,7 +18,9 @@ typedef struct {
     bool fire, coin, start1, start2;    // held
 } ddg_in_t;
 
-#define DDG_BUDGET_US 12500             // the picture's parts are drawn while the list's time so far is under this
+#ifndef DDG_BUDGET_US
+#define DDG_BUDGET_US 13000             // the picture's parts are drawn while the list's time so far is under this
+#endif
 
 extern arc_screen_t ddg_screen;
 extern arc_run_t ddg_run;

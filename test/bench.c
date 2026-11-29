@@ -15,13 +15,31 @@
 #include "ddcv.h"
 #include "ddgame.h"
 #include "ddroms.h"
+#ifdef BENCH_HOST
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 
 // the user's digdug.zip (armcount's --load bench_data=FILE, or BENCH_DATA on the computer)
 uint8_t bench_data[0x18000];
 static uint8_t list[0x4000];
 static uint32_t lists;
 
+#ifdef BENCH_HOST
+// BENCH_SLOW=N: the computer's clock N times slower, for the picture's
+// timing at about the cart's speed (the M33 is some 60 times slower)
+uint32_t ddg_us(void) {
+    static uint32_t t0, slow;
+    if (!slow) {
+        const char *e = getenv("BENCH_SLOW");
+        slow = e && atoi(e) > 0 ? (uint32_t)atoi(e) : 1;
+        t0 = bench_us();
+    }
+    return (bench_us() - t0) * slow;
+}
+#else
 uint32_t ddg_us(void) { return bench_us(); }
+#endif
 
 // a played game's controls for list n
 static void controls(uint32_t n, ddg_in_t *in) {
@@ -36,8 +54,6 @@ static void controls(uint32_t n, ddg_in_t *in) {
 }
 
 #ifdef BENCH_HOST
-#include <stdio.h>
-#include <stdlib.h>
 void bench_mark(void) {
     static uint32_t limit, t0;
     if (!limit) {
@@ -46,8 +62,8 @@ void bench_mark(void) {
         t0 = bench_us();
     }
     if (getenv("BENCH_EACH") && lists % 60 == 0)
-        printf("list %u: pictures %u, parts %u, frames %u, runs %u (%u of 3+ colours), sent %u+%u\n", (unsigned)lists,
-               (unsigned)ddg_screen.stats.pictures, (unsigned)ddg_parts.drawn, (unsigned)dd_frames,
+        printf("list %u: pictures %u, waited %u, parts %u, frames %u, runs %u (%u of 3+ colours), sent %u+%u\n", (unsigned)lists,
+               (unsigned)ddg_screen.stats.pictures, (unsigned)ddg_run.waited, (unsigned)ddg_parts.drawn, (unsigned)dd_frames,
                (unsigned)ddcv_runs, (unsigned)ddcv_runs3, (unsigned)ddg_screen.stats.pat_bytes,
                (unsigned)ddg_screen.stats.col_bytes);
     if (lists >= limit) {
@@ -78,7 +94,7 @@ int main(void) {
     }
     ddg_start(NULL);
 #if defined BENCH_READOUT && !defined BENCH_HOST
-    uint32_t shown = 0;
+    uint32_t marks[3] = {0};
 #endif
     for (;;) {
         ddg_in_t in;
@@ -86,14 +102,20 @@ int main(void) {
         (void)ddg_list(list, &in);
         lists++;
 #if defined BENCH_READOUT && !defined BENCH_HOST
-        // 4 cycles a turn on armcount's model (subs 1, a taken branch 3)
-        uint32_t turns = 0;
-        if (lists == 200) turns = 1000 * 250;
-        if (lists == 600 || lists == 900 || lists == 1500) {
-            turns = (ddg_screen.stats.pictures - shown) * 250;
-            shown = ddg_screen.stats.pictures;
+        // the pictures drawn by lists 600, 900 and 1500, sent after list
+        // 1500 as three lists of nothing but a wait of 1000 cycles for
+        // each picture since the mark before (4 cycles a turn on
+        // armcount's model: subs 1, a taken branch 3): --lists 1503
+        if (lists == 600) marks[0] = ddg_screen.stats.pictures;
+        if (lists == 900) marks[1] = ddg_screen.stats.pictures;
+        if (lists == 1500) {
+            marks[2] = ddg_screen.stats.pictures;
+            for (int i = 0; i < 3; i++) {
+                bench_mark();
+                uint32_t turns = (marks[i] - (i ? marks[i - 1] : 0)) * 250 + 1;
+                __asm volatile("1: subs %0, %0, #1\n bne 1b" : "+r"(turns)::"cc");
+            }
         }
-        if (turns) __asm volatile("1: subs %0, %0, #1\n bne 1b" : "+r"(turns)::"cc");
 #endif
         bench_mark();
     }

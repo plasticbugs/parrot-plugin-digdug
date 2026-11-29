@@ -13,6 +13,7 @@ projects and keep their original licenses:
 | `sim/third_party/rtmidi/` | [RtMidi](https://github.com/thestk/rtmidi) 6.1.0 (Gary P. Scavone and contributors), unchanged, listed in its `VENDORED.md`: the simulator's MIDI ports | MIT-style (`sim/third_party/rtmidi/LICENSE`) |
 | `lua/vendor/lua-5.4.8/` | [Lua](https://www.lua.org) 5.4.8 (Roberto Ierusalimschy, Luiz Henrique de Figueiredo and Waldemar Celes, PUC-Rio), with two lines of `luaconf.h` changed, listed in its `VENDORED.md`: the Lua plugin's language | MIT (`lua/vendor/lua-5.4.8/LICENSE`) |
 | `src/ddboard.c`, `src/ddvideo.c`, `src/ddroms.c` | Dig Dug's board, picture and ROM list, from MAME 0.288's `src/mame/namco/galaga.cpp` and `digdug.cpp` (Nicola Salmoria), by way of `lib/namco/proof/board.c`, in C | BSD 3-Clause (`lib/namco/LICENSE`, MAME's) |
+| `src/ddnamco.c` | `lib/namco/namco.c` (below), with the 53XX's input loop taken a slice at a time | BSD 3-Clause (`lib/namco/LICENSE`, MAME's) |
 | `lib/z80/` | the Z80, from [MAME](https://github.com/mamedev/mame) 0.288's `src/devices/cpu/z80` (`z80.cpp`, `z80.h`, `z80.lst`; Juergen Buchmueller, Andrei I. Holub), in C | BSD 3-Clause (`lib/z80/LICENSE`) |
 | `lib/sched/` | MAME 0.288's scheduler, from `src/emu/schedule.cpp` and `src/emu/diexec.cpp` (Aaron Giles), in C | BSD 3-Clause (`lib/sched/LICENSE`) |
 | `lib/mcs48/` | the 8035 (MCS-48), from MAME 0.288's `src/devices/cpu/mcs48/mcs48.cpp` (Dan Boris, Mirko Buffoni, Aaron Giles, Couriersud), in C | BSD 3-Clause (`lib/mcs48/LICENSE`) |

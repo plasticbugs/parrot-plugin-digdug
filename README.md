@@ -38,7 +38,7 @@ BSD 3-Clause. Source: <https://github.com/plasticbugs/parrot-plugin-digdug>
 
 - The play area is scaled to 3/4 to fit the TV's 192 lines, and the score, high score, lives and round are moved into the side margins at the arcade's own size.
 - The console shows two colours in each 8-pixel run and has 15 colours. The dirt's bands are dark yellow, light red, medium red and dark red, and the later rounds' grey dirt is grey and black. Text scaled to 3/4 can lose a stroke (PLAYER 1, READY).
-- The pictures come up to 60 a second, fewer when much of the screen changes at once. The game itself always runs at full speed.
+- The console shows about 40 pictures a second (the arcade has 60), fewer when much of the screen changes at once. The game itself always runs at full speed, and so does its sound.
 - The sound chip is MAME's, cycle for cycle, played through the console's sound chip as samples, about 5,900 a second.
 - The DIP switches are MAME's defaults: 3 lives, extra lives at 20,000 and 60,000, 1 coin for 1 credit, easy, continues on. They can't be changed, and there's no cocktail mode or service switch.
 
@@ -47,6 +47,7 @@ BSD 3-Clause. Source: <https://github.com/plasticbugs/parrot-plugin-digdug>
 Everything runs on the cart, one list of the console's video and sound writes at a time:
 
 - `src/ddboard.c`: the board, from MAME 0.288's `galaga.cpp`: three Z80s, the 06XX with the 51XX and 53XX, the ER-2055 EAROM and the 3-voice WSG, on the kit's `lib/z80`, `lib/mb88`, `lib/namco`, `lib/er2055`, `lib/wsg` and `lib/sched`.
+- `src/ddnamco.c`: the kit's `lib/namco/namco.c` with one change. The 53XX spends most of its time in a loop reading the DIP switches, and the turns of that loop are taken at once, as `namco.c` already does for the 51XX's wait. It saves about 1 ms of each list on the cart, and the board still matches MAME.
 - `src/ddvideo.c`: the picture, from `digdug.cpp`, drawn turned.
 - `src/ddcv.c`: the picture on the console: only the parts that changed, scaled with the SDK's `cvscale34`, and the margins.
 - `src/ddsnd.c`: the WSG's output as the lists' samples.

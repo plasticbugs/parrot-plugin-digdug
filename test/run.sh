@@ -209,7 +209,7 @@ b2b_fails() {
 # and are left out without it. The board, picture and sound against MAME
 # frame by frame are test/dd/compare.sh's.
 dd() { run "$@"; }
-dd_opts="--src ../lib/namco/namco.c --src ../lib/wsg/wsg.c --src ../lib/resnet/resnet.c --src ../lib/arcade/arc*.c"
+dd_opts="--src ../lib/wsg/wsg.c --src ../lib/resnet/resnet.c --src ../lib/arcade/arc*.c"
 if wanted digdug; then
     # shellcheck disable=SC2086
     PC_END=1500 dd digdug-nocard "$kit/src" $dd_opts 'note "DIGDUG: no card"' 'back to the menu'

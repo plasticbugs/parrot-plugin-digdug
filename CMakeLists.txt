@@ -20,7 +20,7 @@ set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUIL
 add_executable(dig_dug src/main.c src/ddgame.c src/ddroms.c src/ddsnd.c)
 # The board and the picture's hot parts are built for speed (and kept in
 # RAM by their .time_critical sections); the rest as the SDK builds it.
-set(HOT src/ddboard.c src/ddvideo.c src/ddcv.c ${PARROTCART_DIR}/lib/namco/namco.c ${PARROTCART_DIR}/lib/wsg/wsg.c)
+set(HOT src/ddboard.c src/ddvideo.c src/ddcv.c src/ddnamco.c ${PARROTCART_DIR}/lib/wsg/wsg.c)
 target_sources(dig_dug PRIVATE ${HOT}
     ${PARROTCART_DIR}/lib/resnet/resnet.c
     ${PARROTCART_DIR}/lib/arcade/arclist.c ${PARROTCART_DIR}/lib/arcade/arcdac.c
