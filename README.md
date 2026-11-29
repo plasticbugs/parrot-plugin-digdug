@@ -47,7 +47,7 @@ BSD 3-Clause. Source: <https://github.com/plasticbugs/parrot-plugin-digdug>
 Everything runs on the cart, one list of the console's video and sound writes at a time:
 
 - `src/ddboard.c`: the board, from MAME 0.288's `galaga.cpp`: three Z80s, the 06XX with the 51XX and 53XX, the ER-2055 EAROM and the 3-voice WSG, on the kit's `lib/z80`, `lib/mb88`, `lib/namco`, `lib/er2055`, `lib/wsg` and `lib/sched`.
-- `src/ddnamco.c`: the kit's `lib/namco/namco.c` with one change. The 53XX spends most of its time in a loop reading the DIP switches, and the turns of that loop are taken at once, as `namco.c` already does for the 51XX's wait. It saves about 1 ms of each list on the cart, and the board still matches MAME.
+- `src/ddnamco.c`: the kit's `lib/namco/namco.c` with one change. The 53XX spends most of its time in a loop reading the DIP switches, and the turns of that loop are taken at once, as `namco.c` already does for the 51XX's wait. It takes the chip from 1.46 ms of each list on the cart to 0.60, and the board still matches MAME.
 - `src/ddvideo.c`: the picture, from `digdug.cpp`, drawn turned.
 - `src/ddcv.c`: the picture on the console: only the parts that changed, scaled with the SDK's `cvscale34`, and the margins.
 - `src/ddsnd.c`: the WSG's output as the lists' samples.
