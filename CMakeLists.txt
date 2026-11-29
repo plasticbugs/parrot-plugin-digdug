@@ -1,10 +1,10 @@
-# Dig Dug: Namco's 1982 arcade game Dig Dug, run from your own MAME set.
+# Dig Dug: Namco's 1982 arcade game, run from your own MAME set.
 #
 #   cmake -B build -G Ninja -DPICO_SDK_PATH=$HOME/pico-sdk
 #   ninja -C build                     -> build/DIGDUG.CVP
 #
-# and copy the .CVP into the card's /PLUGINS folder (docs/getting-started.md).
-# Made by tools/new-plugin.py.
+# and copy the .CVP into the card's /PLUGINS/ARCADE folder, and digdug.zip
+# into /DIGDUG (README.md). Made by tools/new-plugin.py.
 cmake_minimum_required(VERSION 3.13)
 include(cmake/parrotcart.cmake)
 project(dig_dug C CXX ASM)
@@ -17,8 +17,21 @@ set(BUILD_EPOCH 1795910400)
 set(CMAKE_C_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_EPOCH})
 set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_EPOCH})
 
-add_executable(dig_dug src/main.c)
-parrotcart_frames(dig_dug)           # a whole picture every TV frame: the frame kernel
+add_executable(dig_dug src/main.c src/ddgame.c src/ddroms.c src/ddsnd.c)
+# The board and the picture's hot parts are built for speed (and kept in
+# RAM by their .time_critical sections); the rest as the SDK builds it.
+set(HOT src/ddboard.c src/ddvideo.c src/ddcv.c ${PARROTCART_DIR}/lib/namco/namco.c ${PARROTCART_DIR}/lib/wsg/wsg.c)
+target_sources(dig_dug PRIVATE ${HOT}
+    ${PARROTCART_DIR}/lib/resnet/resnet.c
+    ${PARROTCART_DIR}/lib/arcade/arclist.c ${PARROTCART_DIR}/lib/arcade/arcdac.c
+    ${PARROTCART_DIR}/lib/arcade/arcscreen.c ${PARROTCART_DIR}/lib/arcade/arcroms.c
+    ${PARROTCART_SDK}/sdk/swzip.c)
+set_source_files_properties(${HOT} PROPERTIES COMPILE_OPTIONS "-O3;-fno-data-sections")
+target_include_directories(dig_dug PRIVATE src)
+target_compile_definitions(dig_dug PRIVATE Z80_COMPACT=1)
+# Lists back to back, with samples; controller 2 read too (player 2 can
+# use it on their turn)
+parrotcart_frames(dig_dug BACK_TO_BACK CONTROLLER2)
 
 # The features (docs/features.md). Each one links its code, sets up the
 # USB port with only what it needs, and puts its flag in the .CVP's USES:
@@ -33,5 +46,5 @@ cvcart_features(dig_dug PADS CARD)
 # The plugin (docs/plugin-rules.md): the ID is yours for good; the version
 # is the release's tag without its v.
 cvcart_plugin(dig_dug ID parrotcart.digdug NAME "Dig Dug" VERSION 0.1.0 BY "Parrot Cart"
-              ICON src/icon.txt README README.md FILE DIGDUG.CVP
+              ICON src/icon.txt README CART-README.md FILE DIGDUG.CVP
               HOME /DIGDUG)

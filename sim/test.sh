@@ -115,28 +115,35 @@ tree() {
 # Each run fails on any rule the models see (test/host/host.c). With expect,
 # add what your plugin's log must show, as grep -E patterns:
 # its note ('note "Saved"'), PSG bytes ('psg 9F'), MIDI ('midi 90 3C').
+# Dig Dug plays from the user's own MAME set, which never goes in the
+# repository: digdug-play wants DIGDUG_ZIP=path/to/digdug.zip.
+dd_opts="--src ../lib/namco/namco.c --src ../lib/wsg/wsg.c --src ../lib/resnet/resnet.c --src ../lib/arcade/arc*.c"
 if wanted digdug; then
-    run digdug "$kit/src" --ms 3000 --script "500:joy=up+fire 900:joy= 1200:key=5 1500:key= 2000:joy=fire2 2300:joy="
-    expect 'back to the menu'
+    # shellcheck disable=SC2086
+    run digdug-nocard "$kit/src" $dd_opts --ms 1500
+    expect 'note "DIGDUG: no card"' 'back to the menu'
+    tree "$out/card"     # (no ROMs)
+    # shellcheck disable=SC2086
+    run digdug-noroms-folder "$kit/src" $dd_opts --card "$out/card" --ms 2500
+    expect 'note "DIGDUG: 21 ROMs missing: dd1a.1"' 'back to the menu'
 fi
-if wanted digdug-usb; then
-    run digdug-usb "$kit/src" --ms 4000 --script "2000:pad=south+l 2100:lstick=1500,-900 2200:rstick=-2048,2047 2400:pad=east+up 3800:snap=usb"
-    expect 'usb: the port is a host' 'back to the menu'
-fi
-if wanted digdug-card; then
-    # The save src/main.c writes as it comes: SAVE_FILE in SAVE_FOLDER, 512 bytes,
-    # SAVE_MAGIC then a run count at byte 8, and its exit function's last
-    # write on the way back. When your plugin saves something else, change
-    # save= and magic=, or check your own file in place of the last line.
-    save='/DIGDUG/DIGDUG.SAV' magic=DIGDUG_1
-    run digdug-nocard "$kit/src" --ms 1500
-    expect 'back to the menu'
-    tree "$out/card"     # (no /DIGDUG: the plugin makes it)
-    for n in 1 2; do
-        run "digdug-card-folder-$n" "$kit/src" --card "$out/card" --ms 2500
-        expect 'back to the menu' "on_exit's function"
-    done
-    save_check "$out/card$save" "$magic" 2
+if wanted digdug-play; then
+    if [ -z "$DIGDUG_ZIP" ]; then
+        echo "digdug-play"; echo "  (left out: DIGDUG_ZIP isn't set)"
+    else
+        tree "$out/card-digdug"
+        mkdir -p "$out/card-digdug/DIGDUG"
+        cp "$DIGDUG_ZIP" "$out/card-digdug/DIGDUG/digdug.zip"
+        # shellcheck disable=SC2086
+        run digdug-play-folder "$kit/src" $dd_opts --card "$out/card-digdug" --ms 20000 \
+            --script "12000:key=* 12150:key= 13000:key=1 13150:key= 15000:joy=right 17000:joy=down+fire 17200:joy=down 19000:joy="
+        expect 'note "DIGDUG [0-9]+/s 0 late"' 'back to the menu'
+        if [ -z "$skip" ]; then
+            size=$(wc -c < "$out/card-digdug/DIGDUG/EAROM" 2>/dev/null || echo none)
+            if [ "$size" -eq 64 ] 2>/dev/null; then echo "  the folder: /DIGDUG/EAROM is 64 bytes"
+            else fail "/DIGDUG/EAROM is $size bytes"; fi
+        fi
+    fi
 fi
 # ---- the examples ----
 # (left out with examples/: tools/new-plugin.py --examples keeps them)

@@ -204,26 +204,46 @@ b2b_fails() {
 # Each run fails on any rule the models see (test/host/host.c). After a
 # run's folder, add what your plugin's log must show, as grep -E patterns:
 # its note ('note "Saved"'), PSG bytes ('psg 9F'), MIDI ('midi 90 3C').
+# Dig Dug plays from the user's own MAME set, which never goes in the
+# repository: the runs that play it want DIGDUG_ZIP=path/to/digdug.zip,
+# and are left out without it. The board, picture and sound against MAME
+# frame by frame are test/dd/compare.sh's.
+dd() { run "$@"; }
+dd_opts="--src ../lib/namco/namco.c --src ../lib/wsg/wsg.c --src ../lib/resnet/resnet.c --src ../lib/arcade/arc*.c"
 if wanted digdug; then
-    PC_END=3000 PC_SCRIPT="500:joy=up+fire 900:joy= 1200:key=5 1500:key= 2000:joy=fire2 2300:joy=" \
-        run digdug "$kit/src" 'back to the menu'
+    # shellcheck disable=SC2086
+    PC_END=1500 dd digdug-nocard "$kit/src" $dd_opts 'note "DIGDUG: no card"' 'back to the menu'
+    card "MS-DOS FAT32:MBRSPUD:fat32"     # (no ROMs)
+    # shellcheck disable=SC2086
+    PC_CARD=$out/card-fat32.cdr PC_END=2500 dd digdug-noroms "$kit/src" $dd_opts \
+        'note "DIGDUG: 21 ROMs missing: dd1a.1"' 'back to the menu'
 fi
-if wanted digdug-usb; then
-    PC_END=4000 PC_SCRIPT="2000:pad=south+l 2100:lstick=1500,-900 2200:rstick=-2048,2047 2400:pad=east+up 3800:snap=usb" \
-        run digdug-usb "$kit/src" 'usb: the port is a host' 'back to the menu'
-fi
-if wanted digdug-card; then
-    # The save src/main.c writes as it comes: SAVE_FILE in SAVE_FOLDER, 512 bytes,
-    # SAVE_MAGIC then a run count at byte 8, and its exit function's last
-    # write on the way back. When your plugin saves something else, change
-    # save= and magic=, or check your own file in place of the last line.
-    save='/DIGDUG/DIGDUG.SAV' magic=DIGDUG_1
-    PC_END=1500 run digdug-nocard "$kit/src" 'back to the menu'
-    card "MS-DOS FAT32:MBRSPUD:fat32"     # (no /DIGDUG: the plugin makes it)
-    for n in 1 2; do
-        PC_CARD=$out/card-fat32.cdr PC_END=2500 run "digdug-card-$n" "$kit/src" 'back to the menu' "on_exit's function"
-    done
-    card_check fat32 "MS-DOS FAT32" 2 "$save" "$magic"
+if wanted digdug-play; then
+    if [ -z "$DIGDUG_ZIP" ]; then
+        echo "digdug-play"; echo "  (left out: DIGDUG_ZIP isn't set)"
+    else
+        # the set in /DIGDUG, as a user puts it; a coin, one player, the
+        # stick round and the pump, then a USB pad's coin and start
+        tree=$out/tree-digdug
+        rm -rf "$tree"; mkdir -p "$tree/DIGDUG" "$tree/PLUGINS/ARCADE"
+        cp "$DIGDUG_ZIP" "$tree/DIGDUG/digdug.zip"
+        "$kit/tools/mkcard.sh" "$tree" "$out/card-digdug.cdr" fat32 mbr
+        # shellcheck disable=SC2086
+        PC_CARD=$out/card-digdug.cdr PC_END=40000 PC_SCRIPT="12000:key=* 12150:key= 13000:key=1 13150:key=
+            15000:joy=right 16500:joy=down+fire 16700:joy=down 18000:joy=left 19500:joy=up+fire 19700:joy=up
+            21000:joy=right 23000:joy=down 25000:joy= 27000:joy2=left 29000:joy2=
+            30000:pad= 31000:pad=minus 31150:pad= 32000:pad=right 34000:pad=down+south 34200:pad=down 36000:pad=
+            39000:snap=play" \
+            dd digdug-play "$kit/src" $dd_opts 'note "DIGDUG [0-9]+/s 0 late"' 'back to the menu'
+        # the EAROM made on the card, at MAME's size
+        mnt=$out/mnt-digdug; mkdir -p "$mnt"
+        hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mnt" "$out/card-digdug.cdr"
+        size=$(wc -c < "$mnt/DIGDUG/EAROM" 2>/dev/null || echo none)
+        detach "$mnt"
+        if [ "$size" -eq 64 ] 2>/dev/null; then echo "  macOS: /DIGDUG/EAROM is 64 bytes"
+        else echo "  FAIL: /DIGDUG/EAROM is $size bytes"; status=1; fi
+        card_fsck digdug "MS-DOS FAT32"
+    fi
 fi
 # ---- the examples ----
 # (left out with examples/: tools/new-plugin.py --examples keeps them)

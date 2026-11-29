@@ -20,16 +20,25 @@
 
 uint32_t ddv_rgb[32];
 static const uint8_t *bgmap;            // gfx4: four maps of 1K
-static uint8_t fg_rot[256][8];          // a character turned: row qy, bit 7 - qx
-static uint16_t bg_rot[256][8];         // a playfield character turned: row qy, 2 bits a pixel, qx 0 at the top
-static uint32_t spr_rot[256][16];       // a sprite turned: the same, 16 pixels a row
+// Each is first the ROM as loaded, then (ddv_init) each code turned in
+// its own bytes: a code's ROM bytes and its turned rows are the same size.
+static union { uint8_t rom[0x800]; uint8_t rot[256][8]; } fg;      // row qy, bit 7 - qx
+static union { uint8_t rom[0x1000]; uint16_t rot[256][8]; } bg;    // row qy, 2 bits a pixel, qx 0 at the top
+static union { uint8_t rom[0x4000]; uint32_t rot[256][16]; } spr;  // the same, 16 pixels a row
+#define fg_rot  fg.rot
+#define bg_rot  bg.rot
+#define spr_rot spr.rot
+uint8_t *const ddv_gfx1 = fg.rom;
+uint8_t *const ddv_gfx2 = spr.rom;
+uint8_t *const ddv_gfx3 = bg.rom;
+uint8_t ddv_proms[0x220];
 static uint8_t bg_col[64][4];           // a playfield colour's 4 pens: the colour (0-15)
 static uint8_t spr_col[64][4];          // a sprite colour's 4 pens: the colour (16-30), 0xff clear
 
 // ---- the palette and the graphics ------------------------------------------------------------
-void ddv_init(const ddv_roms_t *r) {
+void ddv_init(const uint8_t *map) {
     // digdug_palette
-    const uint8_t *p = r->proms;
+    const uint8_t *p = ddv_proms;
     static const int resistances[3] = {1000, 470, 220};
     double rweights[3], gweights[3], bweights[2];
     compute_resistor_weights(0, 255, -1.0, 3, &resistances[0], rweights, 0, 0, 3, &resistances[0], gweights, 0, 0, 2,
@@ -49,43 +58,87 @@ void ddv_init(const ddv_roms_t *r) {
 
     // charlayout_digdug: 1 bit, pixel x is bit x of row y. Turned, the
     // picture's (qx, qy) in a cell is the character's (qy, 7 - qx).
-    for (int c = 0; c < 256; c++)
+    for (int c = 0; c < 256; c++) {
+        uint8_t g[8];
+        memcpy(g, &fg.rom[c * 8], 8);
         for (int qy = 0; qy < 8; qy++) {
             uint8_t row = 0;
-            for (int qx = 0; qx < 8; qx++) row = (uint8_t)(row << 1 | ((r->gfx1[c * 8 + 7 - qx] >> qy) & 1));
+            for (int qx = 0; qx < 8; qx++) row = (uint8_t)(row << 1 | ((g[7 - qx] >> qy) & 1));
             fg_rot[c][qy] = row;
         }
+    }
     // charlayout_2bpp: planes 0 and 4, x 64-67 then 0-3, a row a byte
-    for (int c = 0; c < 256; c++)
+    for (int c = 0; c < 256; c++) {
+        uint8_t g[16];
+        memcpy(g, &bg.rom[c * 16], 16);
         for (int qy = 0; qy < 8; qy++) {
             uint16_t row = 0;
             for (int qx = 0; qx < 8; qx++) {
                 const int px = qy, py = 7 - qx;
-                const uint8_t b = r->gfx3[c * 16 + (px < 4 ? 8 : 0) + py];
+                const uint8_t b = g[(px < 4 ? 8 : 0) + py];
                 const int s = px & 3;
                 const int pen = ((b >> (7 - s)) & 1) << 1 | ((b >> (3 - s)) & 1);
                 row = (uint16_t)(row << 2 | pen);
             }
             bg_rot[c][qy] = row;
         }
+    }
     // spritelayout_galaga: 16 x 16, planes 0 and 4, x in groups of 4 bytes
     // 8 apart, y in halves 32 bytes apart. Turned: (qx, qy) is (qy, 15 - qx).
-    for (int c = 0; c < 256; c++)
+    for (int c = 0; c < 256; c++) {
+        uint8_t g[64];
+        memcpy(g, &spr.rom[c * 64], 64);
         for (int qy = 0; qy < 16; qy++) {
             uint32_t row = 0;
             for (int qx = 0; qx < 16; qx++) {
                 const int px = qy, py = 15 - qx;
-                const uint8_t b = r->gfx2[c * 64 + (px >> 2) * 8 + (py >> 3) * 32 + (py & 7)];
+                const uint8_t b = g[(px >> 2) * 8 + (py >> 3) * 32 + (py & 7)];
                 const int s = px & 3;
                 const int pen = ((b >> (7 - s)) & 1) << 1 | ((b >> (3 - s)) & 1);
                 row = row << 2 | (uint32_t)pen;
             }
             spr_rot[c][qy] = row;
         }
-    bgmap = r->gfx4;
+    }
+    bgmap = map;
 }
 
 // ---- a VBLANK's sprites -------------------------------------------------------------------
+int ddv_sprite(const dd_vstate_t *v, int offs, bool flip, ddv_spr_t *out) {
+    static const int gfx_offs[2][2] = {{0, 1}, {2, 3}};
+    int sprite = v->obj[offs];
+    const int color = v->obj[offs + 1] & 0x3f;
+    const int sx = v->pos[offs + 1] - 40 + 1;
+    int sy = 256 - v->pos[offs] + 1;    // sprites are buffered and delayed by one scanline
+    int flipx = v->flp[offs] & 0x01;
+    int flipy = (v->flp[offs] & 0x02) >> 1;
+    const int size = (sprite & 0x80) >> 7;
+    if (size) sprite = (sprite & 0xc0) | ((sprite & ~0xc0) << 2);
+    sy -= 16 * size;
+    sy = (sy & 0xff) - 32;              // fix wraparound
+    if (flip) {
+        flipx ^= 1;
+        flipy ^= 1;
+    }
+    int n = 0;
+    for (int y = 0; y <= size; y++)
+        for (int x = 0; x <= size; x++)
+            for (int w = 0; w < 2; w++) {   // the piece, then its copy 256 across
+                const int X = ((sx + 16 * x) & 0xff) + w * 0x100, Y = sy + 16 * y;
+                const int rx = 223 - Y - 15, ry = X;   // its top left, turned
+                // the clip: MAME's x 16-271, y 0-223 (turned: lines 16-271, all across)
+                if (ry > 271 || ry + 15 < 16 || rx > 223 || rx + 15 < 0) continue;
+                ddv_spr_t *s = &out[n++];
+                s->x = (int16_t)rx;
+                s->y = (int16_t)ry;
+                s->code = (uint8_t)((sprite + gfx_offs[y ^ (size * flipy)][x ^ (size * flipx)]) & 0xff);
+                s->colour = (uint8_t)color;
+                s->flipx = (uint8_t)flipx;
+                s->flipy = (uint8_t)flipy;
+            }
+    return n;
+}
+
 void ddv_frame(const dd_vstate_t *v, ddv_frame_t *f) {
     const uint8_t q = v->video_q;
     f->bg_select = q & 3;               // bg_select_w (the latch's outputs & 0x33)
@@ -94,38 +147,7 @@ void ddv_frame(const dd_vstate_t *v, ddv_frame_t *f) {
     f->bg_disable = (q >> 3) & 1;       // bg_disable_w
     f->flip = (q >> 7) & 1;             // flip_screen_set
     f->n = 0;
-    static const int gfx_offs[2][2] = {{0, 1}, {2, 3}};
-    for (int offs = 0; offs < 0x80; offs += 2) {
-        int sprite = v->obj[offs];
-        const int color = v->obj[offs + 1] & 0x3f;
-        const int sx = v->pos[offs + 1] - 40 + 1;
-        int sy = 256 - v->pos[offs] + 1;   // sprites are buffered and delayed by one scanline
-        int flipx = v->flp[offs] & 0x01;
-        int flipy = (v->flp[offs] & 0x02) >> 1;
-        const int size = (sprite & 0x80) >> 7;
-        if (size) sprite = (sprite & 0xc0) | ((sprite & ~0xc0) << 2);
-        sy -= 16 * size;
-        sy = (sy & 0xff) - 32;          // fix wraparound
-        if (f->flip) {
-            flipx ^= 1;
-            flipy ^= 1;
-        }
-        for (int y = 0; y <= size; y++)
-            for (int x = 0; x <= size; x++)
-                for (int w = 0; w < 2; w++) {   // the piece, then its copy 256 across
-                    const int X = ((sx + 16 * x) & 0xff) + w * 0x100, Y = sy + 16 * y;
-                    const int rx = 223 - Y - 15, ry = X;   // its top left, turned
-                    // the clip: MAME's x 16-271, y 0-223 (turned: lines 16-271, all across)
-                    if (ry > 271 || ry + 15 < 16 || rx > 223 || rx + 15 < 0) continue;
-                    ddv_spr_t *s = &f->s[f->n++];
-                    s->x = (int16_t)rx;
-                    s->y = (int16_t)ry;
-                    s->code = (uint8_t)((sprite + gfx_offs[y ^ (size * flipy)][x ^ (size * flipx)]) & 0xff);
-                    s->colour = (uint8_t)color;
-                    s->flipx = (uint8_t)flipx;
-                    s->flipy = (uint8_t)flipy;
-                }
-    }
+    for (int offs = 0; offs < 0x80; offs += 2) f->n += ddv_sprite(v, offs, f->flip, &f->s[f->n]);
 }
 
 // ---- the tilemaps' cells ---------------------------------------------------------------------
@@ -149,7 +171,8 @@ static inline uint8_t rev8(uint8_t b) {
     return (uint8_t)((b & 0xAA) >> 1 | (b & 0x55) << 1);
 }
 
-DDV_HOT void ddv_render(const dd_vstate_t *v, const ddv_frame_t *f, uint8_t *pic, int x0, int y0, int x1, int y1) {
+DDV_HOT void ddv_render(const dd_vstate_t *v, const ddv_frame_t *f, uint8_t *out, int stride, int ox, int oy, int x0,
+                        int y0, int x1, int y1) {
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
     if (x1 > DDV_W) x1 = DDV_W;
@@ -186,10 +209,10 @@ DDV_HOT void ddv_render(const dd_vstate_t *v, const ddv_frame_t *f, uint8_t *pic
                 uint8_t frow = fg_rot[fcode][tfx ? 7 - qy : qy];
                 if (bfy) brow = (uint16_t)rev2(brow, 8);
                 if (tfy) frow = rev8(frow);
-                uint8_t *o = pic + y * DDV_W;
+                uint8_t *o = out + (y - oy) * stride;
                 for (int x = xa; x < xb; x++) {
                     const int qx = x & 7;
-                    o[x] = ((frow >> (7 - qx)) & 1) ? (uint8_t)fcolour : bc[(brow >> (14 - 2 * qx)) & 3];
+                    o[x - ox] = ((frow >> (7 - qx)) & 1) ? (uint8_t)fcolour : bc[(brow >> (14 - 2 * qx)) & 3];
                 }
             }
         }
@@ -205,10 +228,10 @@ DDV_HOT void ddv_render(const dd_vstate_t *v, const ddv_frame_t *f, uint8_t *pic
             const int qy = y - s->y;
             uint32_t row = spr_rot[s->code][s->flipx ? 15 - qy : qy];
             if (s->flipy) row = rev2(row, 16);
-            uint8_t *o = pic + y * DDV_W;
+            uint8_t *o = out + (y - oy) * stride;
             for (int x = xa; x < xb; x++) {
                 const uint8_t c = col[(row >> (30 - 2 * (x - s->x))) & 3];
-                if (c != 0xff) o[x] = c;
+                if (c != 0xff) o[x - ox] = c;
             }
         }
     }

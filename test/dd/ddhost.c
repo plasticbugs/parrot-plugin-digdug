@@ -1,7 +1,7 @@
 // test/dd/ddhost.c -- the plugin's board and picture on the Mac, against
 // MAME 0.288 (test/dd/compare.sh). Not for the cart.
 //
-//   ddhost ZIP OUT [-frames N] [-script FILE] [-pixevery N] [-noidle]
+//   ddhost ZIP OUT [-frames N] [-script FILE] [-pixevery N] [-noidle] [-cv] [-cvcheck N]
 //
 // ZIP is the user's MAME set (digdug.zip), read as the cart reads it: each
 // ROM by its size and CRC-32 (src/ddroms.c, lib/arcade's arcroms.c). OUT
@@ -13,6 +13,10 @@
 //   model.taps   each write to the WSG, with its machine time
 //   cart.s16     the cart's samples, raw int16 at the lists' rate
 //                (tools/samplecmp.py against MAME's -wavwrite)
+//   cv.pix       with -cv: the console's picture (src/ddcv.c, 256 x 192)
+//                at the same frames as model.pix. -cvcheck N: every N
+//                frames, the picture as drawn a change at a time is
+//                checked against the same picture drawn whole.
 //
 // It runs the board a list at a time, as the cart does (lib/arcade's
 // arcrun.h), and the frames come as the board makes them.
@@ -24,6 +28,7 @@
 #include "arcade/arcroms.h"
 #include "arcade/arcrun.h"
 #include "ddboard.h"
+#include "ddcv.h"
 #include "ddroms.h"
 #include "ddsnd.h"
 #include "ddvideo.h"
@@ -35,7 +40,11 @@ static uint8_t pic[DDV_H][DDV_W];
 static uint32_t rgb[224 * 288];
 static dd_vstate_t vs;
 static ddv_frame_t vf;
-static FILE *dump, *pixf, *taps;
+static FILE *dump, *pixf, *taps, *cvf;
+static arc_screen_t screen;
+static uint8_t cvpx[192 * 256], cvpx2[192 * 256];
+static uint32_t cvcheck, cvchecked, cvbad;
+static uint32_t cvrgb[192 * 256];
 static uint32_t nframes = 3600, pixevery = 60;
 static mc_script_t script;
 static unsigned held0, held1;
@@ -73,10 +82,38 @@ static void on_frame(uint64_t at) {
     // VBLANK before (mame-compare's README): from the state kept then
     if (pixf && pixevery && n % pixevery == 0) {
         ddv_frame(&vs, &vf);
-        ddv_render(&vs, &vf, &pic[0][0], 0, 0, DDV_W, DDV_H);
+        ddv_render(&vs, &vf, &pic[0][0], DDV_W, 0, 0, 0, 0, DDV_W, DDV_H);
         for (int y = 0; y < 224; y++)          // MAME's bitmap: (x, y) is ours at (223 - y, x)
             for (int x = 0; x < 288; x++) rgb[y * 288 + x] = ddv_rgb[pic[x][223 - y]];
         mc_pix(pixf, n, 288, 224, rgb);
+    }
+    if (cvf) {                          // the console's picture from the same state
+        ddcv_picture(&screen, &vs);
+        if (pixevery && n % pixevery == 0) {
+            arc_screen_wanted(&screen, cvpx);
+            for (int i = 0; i < 192 * 256; i++) cvrgb[i] = arc_tms_rgb[cvpx[i]];
+            mc_pix(cvf, n, 256, 192, cvrgb);
+        }
+        if (cvcheck && n % cvcheck == 0) {
+            // the picture drawn a change at a time against the same drawn whole
+            static arc_screen_t whole;
+            arc_screen_wanted(&screen, cvpx);
+            arc_screen_init(&whole);
+            ddcv_init(&whole);
+            ddcv_picture(&whole, &vs);
+            arc_screen_wanted(&whole, cvpx2);
+            cvchecked++;
+            if (memcmp(cvpx, cvpx2, sizeof cvpx)) {
+                int k = 0;
+                while (cvpx[k] == cvpx2[k]) k++;
+                if (cvbad++ < 5)
+                    fprintf(stderr, "ddhost: frame %u: the picture by changes differs from it whole at %d,%d\n", (unsigned)n,
+                            k % 256, k / 256);
+            }
+            ddcv_redraw();
+        }
+        memcpy(screen.vram_pat, screen.want_pat, sizeof screen.vram_pat);   // as if sent
+        memcpy(screen.vram_col, screen.want_col, sizeof screen.vram_col);
     }
     dd_keep(&vs);
     mc_begin(dump, "NMFR", n);
@@ -109,16 +146,18 @@ static void on_tap(int cpu, uint16_t a, uint8_t d) {
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage: ddhost ZIP OUT [-frames N] [-script FILE] [-pixevery N] [-noidle]\n");
+        fprintf(stderr, "usage: ddhost ZIP OUT [-frames N] [-script FILE] [-pixevery N] [-noidle] [-cv] [-cvcheck N]\n");
         return 2;
     }
     const char *zip = argv[1], *out = argv[2], *script_path = NULL;
-    int idle = 1;
+    int idle = 1, cv = 0;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "-frames") && i + 1 < argc) nframes = (uint32_t)atoi(argv[++i]);
         else if (!strcmp(argv[i], "-script") && i + 1 < argc) script_path = argv[++i];
         else if (!strcmp(argv[i], "-pixevery") && i + 1 < argc) pixevery = (uint32_t)atoi(argv[++i]);
         else if (!strcmp(argv[i], "-noidle")) idle = 0;
+        else if (!strcmp(argv[i], "-cv")) cv = 1;
+        else if (!strcmp(argv[i], "-cvcheck") && i + 1 < argc) cv = 1, cvcheck = (uint32_t)atoi(argv[++i]);
         else {
             fprintf(stderr, "ddhost: %s?\n", argv[i]);
             return 2;
@@ -130,13 +169,12 @@ int main(int argc, char **argv) {
         perror(zip);
         return 1;
     }
-    static uint8_t zbuf[1 << 20], scratch[0x10000];
+    static uint8_t zbuf[1 << 20], scratch[0x10000];   // (scratch: the zip's pieces)
     const size_t zn = fread(zbuf, 1, sizeof zbuf, zf);
     fclose(zf);
     arc_rom_t roms[DD_NROMS];
-    dd_roms_list(roms, scratch);
-    const uint32_t found = arc_roms_take_mem(zbuf, (uint32_t)zn, roms, DD_NROMS, 0, scratch + DD_SCRATCH,
-                                             (uint32_t)(sizeof scratch - DD_SCRATCH));
+    dd_roms_list(roms);
+    const uint32_t found = arc_roms_take_mem(zbuf, (uint32_t)zn, roms, DD_NROMS, 0, scratch, sizeof scratch);
     if (found != ARC_ROMS_ALL(DD_NROMS)) {
         const char *first;
         const int missing = arc_roms_missing(roms, DD_NROMS, found, &first);
@@ -157,14 +195,18 @@ int main(int argc, char **argv) {
     taps = fopen(path, "w");
     snprintf(path, sizeof path, "%s/cart.s16", out);
     FILE *s16 = fopen(path, "wb");
-    if (!dump || !pixf || !taps || !s16) {
+    if (cv) {
+        snprintf(path, sizeof path, "%s/cv.pix", out);
+        cvf = fopen(path, "wb");
+        arc_screen_init(&screen);
+        ddcv_init(&screen);
+    }
+    if (!dump || !pixf || !taps || !s16 || (cv && !cvf)) {
         perror(out);
         return 1;
     }
 
-    ddv_roms_t vr;
-    dd_roms_video(&vr, scratch);
-    ddv_init(&vr);
+    ddv_init(dd_rom_map);
     dd_roms_t br;
     dd_roms_board(&br);
     dd_on_frame = on_frame;
@@ -187,6 +229,8 @@ int main(int argc, char **argv) {
     fclose(pixf);
     fclose(taps);
     fclose(s16);
+    if (cvf) fclose(cvf);
+    if (cvcheck) fprintf(stderr, "ddhost: %u console pictures checked whole, %u differ\n", (unsigned)cvchecked, (unsigned)cvbad);
     fprintf(stderr, "ddhost: %u frames, %u lists; watchdog %u; Z80 turns taken %u; 51XX turns %u; WSG writes %u (%u the same)\n",
             (unsigned)dd_frames, (unsigned)run.lists, (unsigned)dd_watchdog, (unsigned)dd_idle_turns,
             (unsigned)namco_idle_turns, (unsigned)dd_wsg_writes, (unsigned)dd_wsg_same);

@@ -22,22 +22,21 @@
 #define DDV_TOP 16                      // the play area: lines 16 to 271
 #define DDV_PLAY_H 256
 
-// the graphics ROMs and PROMs, as MAME's regions hold them
-typedef struct {
-    const uint8_t *gfx1;                // 2K: dd1.9, the text layer's characters
-    const uint8_t *gfx2;                // 16K: dd1.15, 14, 13, 12, the sprites
-    const uint8_t *gfx3;                // 4K: dd1.11, the playfield's characters
-    const uint8_t *gfx4;                // 4K: dd1.10b, the playfield's four maps
-    const uint8_t *proms;               // 0x220: 136007.113 (palette), .111 (sprites), .112 (playfield)
-} ddv_roms_t;
+// Where the graphics ROMs and PROMs are loaded, as MAME's regions hold
+// them (ddroms.c). ddv_init() then decodes the graphics where they are, so
+// they take no more RAM than the ROMs do.
+extern uint8_t *const ddv_gfx1;         // 2K: dd1.9, the text layer's characters
+extern uint8_t *const ddv_gfx2;         // 16K: dd1.15, 14, 13, 12, the sprites
+extern uint8_t *const ddv_gfx3;         // 4K: dd1.11, the playfield's characters
+extern uint8_t ddv_proms[0x220];        // 136007.113 (palette), .111 (sprites), .112 (playfield)
 
 extern uint32_t ddv_rgb[32];            // each colour, 0xRRGGBB
 
-// the graphics decoded, turned (ddv_init); the ROMs may go after it but
-// gfx4, which it keeps a pointer to
-void ddv_init(const ddv_roms_t *r);
+// the graphics decoded and turned, in place, and the palette; map is the
+// playfield's four maps (dd1.10b, 4K), kept as they are
+void ddv_init(const uint8_t *map);
 
-// A picture's sprites, worked out once from a VBLANK's state (ddv_sprites),
+// A picture's sprites, worked out once from a VBLANK's state (ddv_frame),
 // then drawn into any part of it.
 typedef struct {
     int16_t x, y;                       // its top left in the turned picture
@@ -50,13 +49,17 @@ typedef struct {
     uint8_t bg_select, bg_bank, bg_disable, tx_mode;
 } ddv_frame_t;
 void ddv_frame(const dd_vstate_t *v, ddv_frame_t *f);
+// one sprite's pieces (the sprite RAM's offs, 0-0x7e by 2; flip: the
+// screen's), into s (8 at most); returns how many, those outside the
+// picture left out
+int ddv_sprite(const dd_vstate_t *v, int offs, bool flip, ddv_spr_t *s);
 
 // Draw the part x0 <= x < x1, y0 <= y < y1 of the picture (turned
-// coordinates) into pic (DDV_W x DDV_H): the playfield, the text, then
-// the sprites, as MAME draws them.
-void ddv_render(const dd_vstate_t *v, const ddv_frame_t *f, uint8_t *pic, int x0, int y0, int x1, int y1);
+// coordinates, within DDV_W x DDV_H) into out, where the picture's (x, y)
+// is out[(y - oy) * stride + x - ox]: the playfield, the text, then the
+// sprites, as MAME draws them.
+void ddv_render(const dd_vstate_t *v, const ddv_frame_t *f, uint8_t *out, int stride, int ox, int oy, int x0, int y0,
+                int x1, int y1);
 
-// the 8 x 8 text-layer cell at turned column tc (0-27), row tr (0-35):
-// its code and colour, and whether the playfield's tile there is plain
-// (for the margins)
+// the text layer's code at turned column tc (0-27), row tr (0-35), unflipped
 uint8_t ddv_fg_code(const dd_vstate_t *v, int tc, int tr);
