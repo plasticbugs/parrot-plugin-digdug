@@ -38,7 +38,10 @@
 #define HOME "/DIGDUG"
 
 static fs_t fs;                         // (big: static)
-static uint8_t list[CVF_LIST_MAX];
+// a list (CVF_LIST_MAX at most), and at the start arc_roms_load's buffer,
+// which holds a zip entry packed and unpacked: 16K, as it has always had
+static uint8_t list[0x4000];
+_Static_assert(sizeof list >= CVF_LIST_MAX, "a list fits");
 static uint8_t sector[512];
 static arc_late_t late;
 
