@@ -15,9 +15,9 @@ Namco's 1982 arcade game, played from your own MAME set. Dig through the dirt, p
 
 ## What it needs
 
-- MAME's `digdug.zip` (the parent set, rev 2) in `/DIGDUG` on the card. It can also be `/DIGDUG.ZIP` in the card's top folder, or the files from the zip in `/DIGDUG`. Each ROM is found by its CRC, so their names don't matter.
+- MAME's `digdug.zip` (the parent set, rev 2) can go anywhere on the card, as `digdug.zip` or as its loose files. The cart looks for `/ARCADE/digdug.zip` first. If it isn't there, the cart asks you to pick it the first time and remembers where it is. For loose files, pick any one of them. Each ROM is found by its CRC, so their names don't matter. Cart firmware older than 1.11 looks only in `/ARCADE` and `/DIGDUG`.
 - The plugin goes in `/PLUGINS/ARCADE`.
-- The high scores are kept in `/DIGDUG/EAROM`, the same file as MAME's `nvram/digdug/earom`, so you can copy yours across either way.
+- The high scores are kept in `digdug.nv` next to the set, the same file as MAME's `nvram/digdug/earom`, so you can copy yours across either way. Older versions kept them in `/DIGDUG/EAROM`. To keep those scores, copy that file next to the set as `digdug.nv`.
 - For game pads, a powered USB hub between them and the cart.
 
 ## Credits
@@ -70,6 +70,7 @@ None of them need the ROMs in the repository. The ones that play the game take y
 
 - `DIGDUG_ZIP=path/to/digdug.zip test/dd/compare.sh`: the board, the picture and every write to the sound chip, frame by frame, against MAME 0.288 (headless), for 3 minutes of a played game.
 - `test/run.sh digdug digdug-play` (with `DIGDUG_ZIP` for the second): the plugin on a model of the console, then its lists on the real frame kernel in MAME.
+- `test/run.sh digdug-need digdug-wrong` (with `DIGDUG_ZIP` for the first): the set where the menu found it, in a folder of its own, with the high scores made next to it, and a zip that isn't Dig Dug's set.
 - `test/bench.sh path/to/digdug.zip`: each list's time on a model of the cart's M33 (`tools/armcount`).
 
 Also see `docs/testing.md` and `docs/getting-started.md`.

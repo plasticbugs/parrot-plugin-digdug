@@ -68,7 +68,7 @@ fi
 # one list into the next, instead of failing lists longer than a frame.
 run() {
     run_one "$@"
-    unset PC_SCRIPT PC_END PC_CARD PC_OPEN PC_ID PC_NO_PSRAM PC_NO_LAUNCH PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG
+    unset PC_SCRIPT PC_END PC_CARD PC_OPEN PC_ID PC_NO_PSRAM PC_NO_LAUNCH PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG PC_NEED0 PC_NEED1 PC_NEED2 PC_NEED3
 }
 run_one() {
     name=$1; dir=$2; shift 2
@@ -87,12 +87,12 @@ run_one() {
     set +f; IFS=' 	'"$nl"
     if [ $built = 0 ]; then
         echo "  the Mac build FAILED:"; sed 's/^/    /' "$o/build.log" | head -20; status=1
-        unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG; return 0
+        unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG PC_NEED0 PC_NEED1 PC_NEED2 PC_NEED3; return 0
     fi
     if grep -v '^ld: warning' "$o/build.log" | grep -q 'warning:'; then echo "  FAIL: warnings:"; grep 'warning:' "$o/build.log" | sed 's/^/    /' | head; status=1; fi
     PC_OUT=$o "$o/run" || status=1
     # (sh keeps a function's VAR=value prefixes set after it: not into the next run)
-    unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG
+    unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG PC_NEED0 PC_NEED1 PC_NEED2 PC_NEED3
     for want in "$@"; do
         grep -Eq -- "$want" "$o/log.txt" || { echo "  FAIL: nothing in $o/log.txt matches: $want"; status=1; }
     done
@@ -273,14 +273,49 @@ if wanted digdug-play; then
             30000:pad= 31000:pad=minus 31150:pad= 32000:pad=right 34000:pad=down+south 34200:pad=down 36000:pad=
             39000:snap=play" \
             dd digdug-play "$kit/src" $dd_opts 'note "DIGDUG [0-9]+/s 0 late"' 'back to the menu'
-        # the EAROM made on the card, at MAME's size
+        # the EAROM made on the card next to the set, at MAME's size
         mnt=$out/mnt-digdug; mkdir -p "$mnt"
         hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mnt" "$out/card-digdug.cdr"
-        size=$(wc -c < "$mnt/DIGDUG/EAROM" 2>/dev/null || echo none)
+        size=$(wc -c < "$mnt/DIGDUG/digdug.nv" 2>/dev/null || echo none)
         detach "$mnt"
-        if [ "$size" -eq 64 ] 2>/dev/null; then echo "  macOS: /DIGDUG/EAROM is 64 bytes"
-        else echo "  FAIL: /DIGDUG/EAROM is $size bytes"; status=1; fi
+        if [ "$size" -eq 64 ] 2>/dev/null; then echo "  macOS: /DIGDUG/digdug.nv is 64 bytes"
+        else echo "  FAIL: /DIGDUG/digdug.nv is $size bytes"; status=1; fi
         card_fsck digdug "MS-DOS FAT32"
+    fi
+fi
+# The set the menu found (firmware 1.11, PC_NEED0) when it isn't Dig
+# Dug's: the screen says which files are missing, and the menu is told it
+# was the wrong one (cvsd_need_bad), so it asks for another next time
+if wanted digdug-wrong; then
+    tree=$out/tree-digdug-wrong
+    rm -rf "$tree"; mkdir -p "$tree/MAME"
+    python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1], "w").writestr("readme.txt", "not a ROM")' "$tree/MAME/digdug.zip"
+    "$kit/tools/mkcard.sh" "$tree" "$out/card-digdug-wrong.cdr" fat32 mbr >/dev/null
+    # shellcheck disable=SC2086
+    PC_CARD=$out/card-digdug-wrong.cdr PC_NEED0=/MAME/digdug.zip PC_END=2500 dd digdug-wrong "$kit/src" $dd_opts \
+        'note "DIGDUG: 21 ROMs missing: dd1a.1"' 'cvsd_need_bad\(0\): /MAME/digdug.zip'
+fi
+# With DIGDUG_ZIP: the set where the menu found it, in a folder of the
+# user's own, and the EAROM made next to it
+if wanted digdug-need; then
+    if [ -z "$DIGDUG_ZIP" ]; then
+        echo "digdug-need"; echo "  (left out: DIGDUG_ZIP isn't set)"
+    else
+        tree=$out/tree-digdug-need
+        rm -rf "$tree"; mkdir -p "$tree/MAME/roms"
+        cp "$DIGDUG_ZIP" "$tree/MAME/roms/digdug.zip"
+        "$kit/tools/mkcard.sh" "$tree" "$out/card-digdug-need.cdr" fat32 mbr >/dev/null
+        # shellcheck disable=SC2086
+        PC_CARD=$out/card-digdug-need.cdr PC_NEED0=/MAME/roms/digdug.zip PC_END=4000 \
+            dd digdug-need "$kit/src" $dd_opts 'note "DIGDUG [0-9]+/s'
+        mnt=$out/mnt-digdug; mkdir -p "$mnt"
+        hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mnt" "$out/card-digdug-need.cdr"
+        echo "  macOS: /MAME/roms holds $(cd "$mnt/MAME/roms" && ls | tr '\n' ' ')"
+        size=$(wc -c < "$mnt/MAME/roms/digdug.nv" 2>/dev/null || echo none)
+        detach "$mnt"
+        if [ "$size" -eq 64 ] 2>/dev/null; then echo "  macOS: /MAME/roms/digdug.nv is 64 bytes"
+        else echo "  FAIL: /MAME/roms/digdug.nv is $size bytes"; status=1; fi
+        card_fsck digdug-need "MS-DOS FAT32"
     fi
 fi
 # ---- the examples ----

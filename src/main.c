@@ -2,14 +2,15 @@
 // Copyright (c) 2026 Parrot Cart contributors
 //
 // Dig Dug: Namco's 1982 arcade game, run from the user's own MAME set
-// (digdug.zip) on the card.
+// (digdug.zip: NEEDS /ARCADE/digdug.zip, wherever the menu found it, or
+// under an older menu /ARCADE, then /DIGDUG and /DIGDUG.ZIP).
 //
 // The board (ddboard.c: three Z80s, the 51XX and 53XX, the EAROM and the
 // sound chip) runs a list's time at a time; its picture is scaled to the
 // console's screen (ddcv.c) and its sound sent as samples (ddsnd.c), in
 // lists that run back to back (ddgame.c, lib/arcade). The EAROM, which
-// keeps the high scores, is kept on the card as MAME keeps it
-// (/DIGDUG/EAROM, MAME's nvram/digdug/earom).
+// keeps the high scores, is kept on the card as MAME keeps it (MAME's
+// nvram/digdug/earom), next to the set: digdug.nv in its folder.
 //
 //   note "DIGDUG 58/s 0 late"            pictures a second, lists the
 //                                        console ran again since the start
@@ -95,19 +96,37 @@ static void __attribute__((noreturn)) stop(const char *l1, const char *l2, const
 }
 
 // ---- the EAROM on the card -----------------------------------------------------------------
-// HOME/EAROM, 64 bytes, made at its size at the start. It's written a
-// second after the board last changed it (the high score table's been
-// entered), and on the way back to the menu.
+// digdug.nv, 64 bytes, next to the set, made at its size at the start.
+// It's written a second after the board last changed it (the high score
+// table's been entered), and on the way back to the menu.
 static bool earom_ok;
 static uint8_t earom_saved[64], earom_seen[64];
 static uint32_t earom_still;            // lists since it last changed
 
+// The set's folder: the folder of the file the menu found, or under an
+// older menu the first of arc_roms_need's places that's there (the
+// default path's folder, HOME, or the top folder for /DIGDUG.ZIP)
+static const char *set_folder(void) {
+    static char folder[FS_LNAME];
+    fs_file_t f;
+    const char *path = cvsd_need(0, NULL);
+    if (!path)
+        path = fs_find(&fs, CVPLUGIN_NEED0, &f) == FS_OK && !f.is_dir ? CVPLUGIN_NEED0
+               : fs_find(&fs, HOME, &f) == FS_OK && f.is_dir          ? HOME "/"
+                                                                       : "/";
+    const char *slash = strrchr(path, '/');
+    size_t len = slash ? (size_t)(slash - path) : 0;
+    if (len >= sizeof folder) len = 0;
+    memcpy(folder, path, len);
+    folder[len] = 0;
+    return len ? folder : "/";
+}
+
 static const uint8_t *earom_start(void) {
-    static const uint16_t folder[6] = {'D', 'I', 'G', 'D', 'U', 'G'}, name[5] = {'E', 'A', 'R', 'O', 'M'};
+    static const uint16_t name[9] = {'d', 'i', 'g', 'd', 'u', 'g', '.', 'n', 'v'};
     fs_file_t f;
     bool made;
-    if (fs_mkdir(&fs, "/", folder, 6, &f, &made) != FS_OK || fs_create(&fs, HOME, name, 5, 64, &f, &made) != FS_OK ||
-        fs_open(&fs, &f) != FS_OK)
+    if (fs_create(&fs, set_folder(), name, 9, 64, &f, &made) != FS_OK || fs_open(&fs, &f) != FS_OK)
         return NULL;                    // the game runs, with nothing kept
     earom_ok = true;
     if (made || !cvsd_read(fs_lba(&fs, 0), sector)) return NULL;
@@ -173,14 +192,20 @@ int main(void) {
     fs_set_writer(&fs, cvsd_write);
     arc_rom_t roms[DD_NROMS];
     dd_roms_list(roms);
-    const uint32_t found = arc_roms_load(&fs, HOME, "/DIGDUG.ZIP", roms, DD_NROMS, list, sizeof list, tick);
+    bool menu;
+    const uint32_t found =
+        arc_roms_need(&fs, 0, CVPLUGIN_NEED0, HOME, "/DIGDUG.ZIP", roms, DD_NROMS, list, sizeof list, tick, &menu);
     if (found != ARC_ROMS_ALL(DD_NROMS)) {
         const char *first;
         const int missing = arc_roms_missing(roms, DD_NROMS, found, &first);
         static char line[40], note[48];
         snprintf(line, sizeof line, "%d OF %d MISSING: %s", missing, DD_NROMS, first);
         snprintf(note, sizeof note, "DIGDUG: %d ROMs missing: %s", missing, first);
-        stop("PUT MAME'S DIGDUG.ZIP IN", "/DIGDUG ON THE CARD", line, note);
+        if (menu) {                     // the set the menu gave: it asks for another next time
+            cvsd_need_bad(0);
+            stop("THAT ISN'T DIG DUG'S SET", "PICK IT AGAIN NEXT TIME", line, note);
+        }
+        stop("PUT MAME'S DIGDUG.ZIP", "IN /ARCADE ON THE CARD", line, note);
     }
     const uint8_t *kept = earom_start();
     ddg_start(kept);

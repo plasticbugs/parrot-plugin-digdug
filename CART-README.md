@@ -15,9 +15,9 @@ Namco's 1982 arcade game, played from your own MAME set. Dig through the dirt, p
 
 ## What it needs
 
-- MAME's `digdug.zip` (the parent set, rev 2) in `/DIGDUG` on the card. It can also be `/DIGDUG.ZIP` in the card's top folder, or the files from the zip in `/DIGDUG`. Each ROM is found by its CRC, so their names don't matter.
+- MAME's `digdug.zip` (the parent set, rev 2) can go anywhere on the card, as `digdug.zip` or as its loose files. The cart looks for `/ARCADE/digdug.zip` first. If it isn't there, the cart asks you to pick it the first time and remembers where it is. For loose files, pick any one of them. Each ROM is found by its CRC, so their names don't matter. Cart firmware older than 1.11 looks only in `/ARCADE` and `/DIGDUG`.
 - The plugin goes in `/PLUGINS/ARCADE`.
-- The high scores are kept in `/DIGDUG/EAROM`, the same file as MAME's `nvram/digdug/earom`, so you can copy yours across either way.
+- The high scores are kept in `digdug.nv` next to the set, the same file as MAME's `nvram/digdug/earom`, so you can copy yours across either way. Older versions kept them in `/DIGDUG/EAROM`. To keep those scores, copy that file next to the set as `digdug.nv`.
 - For game pads, a powered USB hub between them and the cart.
 
 ## Credits

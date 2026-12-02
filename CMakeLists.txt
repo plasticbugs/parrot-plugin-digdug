@@ -53,6 +53,6 @@ set_property(SOURCE ${usb_os} APPEND PROPERTY COMPILE_OPTIONS -Os)
 
 # The plugin (docs/plugin-rules.md): the ID is yours for good; the version
 # is the release's tag without its v.
-cvcart_plugin(dig_dug ID parrotcart.digdug NAME "Dig Dug" VERSION 0.1.4 BY "Parrot Cart"
+cvcart_plugin(dig_dug ID parrotcart.digdug NAME "Dig Dug" VERSION 0.1.5 BY "Parrot Cart"
               ICON src/icon.txt README CART-README.md FILE DIGDUG.CVP
-              HOME /DIGDUG)
+              NEEDS /ARCADE/digdug.zip)
