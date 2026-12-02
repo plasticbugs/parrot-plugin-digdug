@@ -1,6 +1,7 @@
 0.1.6-dips (a test build, not a release):
 
 - Keypad 3, or a USB pad's Home button, opens the game's settings: lives, bonus life, difficulty, continue, demo sounds and the price of a game, as the arcade's DIP switches. They're kept in `digdug.dip` next to the set, and a change starts the game again with your high scores kept.
+- lib/dips from the kit's 8e28ceb.
 
 Changes since 0.1.1:
 
