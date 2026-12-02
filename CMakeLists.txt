@@ -25,6 +25,7 @@ target_sources(dig_dug PRIVATE ${HOT}
     ${PARROTCART_DIR}/lib/resnet/resnet.c
     ${PARROTCART_DIR}/lib/arcade/arclist.c ${PARROTCART_DIR}/lib/arcade/arcdac.c
     ${PARROTCART_DIR}/lib/arcade/arcscreen.c ${PARROTCART_DIR}/lib/arcade/arcroms.c
+    ${PARROTCART_DIR}/lib/dips/dips.c ${PARROTCART_DIR}/lib/dips/dipscard.c
     ${PARROTCART_SDK}/sdk/swzip.c)
 set_source_files_properties(${HOT} PROPERTIES COMPILE_OPTIONS "-O3;-fno-data-sections")
 target_include_directories(dig_dug PRIVATE src)
@@ -53,6 +54,6 @@ set_property(SOURCE ${usb_os} APPEND PROPERTY COMPILE_OPTIONS -Os)
 
 # The plugin (docs/plugin-rules.md): the ID is yours for good; the version
 # is the release's tag without its v.
-cvcart_plugin(dig_dug ID parrotcart.digdug NAME "Dig Dug" VERSION 0.1.5 BY "Parrot Cart"
+cvcart_plugin(dig_dug ID parrotcart.digdug NAME "Dig Dug" VERSION 0.1.6 BY "Parrot Cart"
               ICON src/icon.txt README CART-README.md FILE DIGDUG.CVP
-              NEEDS /ARCADE/digdug.zip)
+              NEEDS /ARCADE/digdug.zip USES dips)

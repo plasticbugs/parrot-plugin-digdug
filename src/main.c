@@ -12,6 +12,11 @@
 // keeps the high scores, is kept on the card as MAME keeps it (MAME's
 // nvram/digdug/earom), next to the set: digdug.nv in its folder.
 //
+// Keypad 3 (or a USB pad's Home) opens the settings page: the board's DIP
+// switches by MAME's names (lib/dips, src/digdug_dips.h), kept in
+// digdug.dip next to the set. The game reads them at power on, so a change
+// starts it again (the EAROM's high scores kept).
+//
 //   note "DIGDUG 58/s 0 late"            pictures a second, lists the
 //                                        console ran again since the start
 //   note "DIGDUG: 3 ROMs missing: dd1.9"
@@ -32,6 +37,9 @@
 #include "ddboard.h"
 #include "ddgame.h"
 #include "ddroms.h"
+#include "digdug_dips.h"
+#include "dips/dipsarc.h"
+#include "dips/dipscard.h"
 #include "font8.h"
 #include "gbkernel.h"
 #include "handoff.h"
@@ -45,6 +53,7 @@ static uint8_t list[0x4000];
 _Static_assert(sizeof list >= CVF_LIST_MAX, "a list fits");
 static uint8_t sector[512];
 static arc_late_t late;
+static dips_t dips;                     // the settings page and the board's switches
 
 uint32_t ddg_us(void) { return time_us_32(); }
 
@@ -156,7 +165,9 @@ static void earom_step(void) {
 // ---- the controls ---------------------------------------------------------------------------
 // Both controllers and both USB pads move the one digger: the arcade's
 // players take turns on the same stick, so player 2 can use controller 2.
-static void controls(ddg_in_t *in) {
+// *page gets the settings page's keys (lib/dips): keypad 3 or a pad's Home
+// opens and closes it, 0 is the factory's settings.
+static void controls(ddg_in_t *in, unsigned *page) {
     uint8_t joy, fire, lines, joy2 = 0xff, fire2 = 0xff, lines2 = 0xff;
     cvf_input(&joy, &fire, &lines);
     cvf_input2(&joy2, &fire2, &lines2);
@@ -178,7 +189,40 @@ static void controls(ddg_in_t *in) {
     in->coin = k1 == CVIN_STAR || k1 == CVIN_HASH || k2 == CVIN_STAR || k2 == CVIN_HASH || (buttons & GP_MINUS);
     in->start1 = k1 == 1 || k2 == 1 || (buttons & GP_PLUS);
     in->start2 = k1 == 2 || k2 == 2;
+    *page = dips_keys(in->joy & 1, in->joy & 4, in->joy & 8, in->joy & 2, in->fire, k1, k2, buttons & GP_HOME);
 }
+
+// ---- the settings page (lib/dips's dips_frame()) -----------------------------------------
+// The game stops while it's up; the lists are plain ones, the page and silence.
+static void page_open(void *ctx) {
+    (void)ctx;
+    dips_arc_open(&ddg_screen);
+}
+
+static void page_list(void *ctx) {
+    (void)ctx;
+    uint8_t psg[10];
+    send(dips_arc_list(&dips, &ddg_screen, list, psg, arc_dac_silence(&ddg_dac, psg)));
+}
+
+// the page closed: nothing changed, and the game's picture comes back; or
+// the switches changed (kept on the card already) and the board starts again
+static void page_back(void *ctx, bool changed) {
+    (void)ctx;
+    if (changed) {
+        if (!dips.saved) cvf_note("DIGDUG: settings not saved");
+        dd_dswa = dips_port(&dips, 0, dd_dswa);
+        dd_dswb = dips_port(&dips, 1, dd_dswb);
+        static uint8_t e[64];
+        memcpy(e, dd_earom.rom, 64);
+        ddg_restart(e);
+    } else {
+        ddg_redraw();
+    }
+    arc_late_start(&late, cvf_frames(), cvf_waiting());
+}
+
+static const dips_calls_t page_calls = {page_open, page_list, page_back};
 
 int main(void) {
     static const cvf_config_t cfg = {gbkernel_bin, GBKERNEL_BIN_LEN, handoff_bin, HANDOFF_BIN_LEN};
@@ -207,6 +251,12 @@ int main(void) {
         }
         stop("PUT MAME'S DIGDUG.ZIP", "IN /ARCADE ON THE CARD", line, note);
     }
+    dips_init(&dips, &digdug_dips);
+    const char *folder = set_folder();
+    if (dips_load(&dips, &fs, folder, sector)) {
+        dd_dswa = dips_port(&dips, 0, dd_dswa);
+        dd_dswb = dips_port(&dips, 1, dd_dswb);
+    }
     const uint8_t *kept = earom_start();
     ddg_start(kept);
     memcpy(earom_saved, dd_earom.rom, 64);
@@ -219,9 +269,12 @@ int main(void) {
     arc_late_start(&late, cvf_frames(), cvf_waiting());
     for (;;) {
         ddg_in_t in;
-        controls(&in);
-        send(ddg_list(list, &in));
-        earom_step();
+        unsigned page;
+        controls(&in, &page);
+        if (dips_frame(&dips, page, &fs, folder, sector, &page_calls, NULL)) {
+            send(ddg_list(list, &in));
+            earom_step();
+        }
         tick();
         if (time_us_32() - t_note >= 1000000) {
             static char note[40];

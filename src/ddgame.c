@@ -19,12 +19,17 @@ static dd_vstate_t keep[2];             // the board at the VBLANK each list's p
 static void on_frame(uint64_t at) { dd_keep(&keep[arc_run_vblank(&ddg_run, at)]); }
 
 void ddg_start(const uint8_t *earom) {
-    ddv_init(dd_rom_map);
+    ddv_init(dd_rom_map);               // (once: it turns the graphics in place)
+    arc_screen_init(&ddg_screen);
+    ddg_restart(earom);
+}
+
+// (the screen's copy of the console's tables kept: the page's lists left it right)
+void ddg_restart(const uint8_t *earom) {
     static dd_roms_t br;
     dd_roms_board(&br);
     dd_on_frame = on_frame;
     dd_init(&br, earom);
-    arc_screen_init(&ddg_screen);
     ddcv_init(&ddg_screen);
     arc_dac_init(&ddg_dac);
     arc_heal_init(&ddg_heal);
@@ -32,6 +37,11 @@ void ddg_start(const uint8_t *earom) {
     arc_parts_start(&ddg_parts, DDCV_PARTS, DDG_BUDGET_US, 4);
     arc_run_start(&ddg_run, dd_time(), ARC_CYCLES_Q16(DD_CLOCK), DDSND_LEAD, 4);
     coin = (arc_coin_t){0};
+}
+
+void ddg_redraw(void) {
+    ddcv_init(&ddg_screen);
+    arc_parts_start(&ddg_parts, DDCV_PARTS, DDG_BUDGET_US, 4);
 }
 
 // MAME's 4-way stick (digital_joystick::frame_update): opposite ways

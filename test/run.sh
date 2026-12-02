@@ -318,6 +318,67 @@ if wanted digdug-need; then
         card_fsck digdug-need "MS-DOS FAT32"
     fi
 fi
+# With DIGDUG_ZIP: the settings page (keypad 3, lib/dips). Lives set to 5
+# on the page while the board starts, the page closed with 3: digdug.dip
+# made next to the set, the board started again, and a game with 5 lives
+# (4 diggers in the margin). Then the same card again, the page never
+# opened: the file's 5 lives from the start. And a card with no file: 3.
+if wanted digdug-dips; then
+    if [ -z "$DIGDUG_ZIP" ]; then
+        echo "digdug-dips"; echo "  (left out: DIGDUG_ZIP isn't set)"
+    else
+        tree=$out/tree-digdug-dips
+        rm -rf "$tree"; mkdir -p "$tree/ARCADE" "$tree/PLUGINS/ARCADE"
+        cp "$DIGDUG_ZIP" "$tree/ARCADE/digdug.zip"
+        "$kit/tools/mkcard.sh" "$tree" "$out/card-digdug-dips.cdr" fat32 mbr >/dev/null
+        cp "$out/card-digdug-dips.cdr" "$out/card-digdug-nodips.cdr"
+        # shellcheck disable=SC2086
+        PC_CARD=$out/card-digdug-dips.cdr PC_NEED0=/ARCADE/digdug.zip PC_END=31000 PC_SCRIPT="2000:key=3 2100:key=
+            2500:snap=page 2600:joy=down 2700:joy= 2800:joy=right 2900:joy= 3200:snap=changed 3290:snap=changed2
+            3300:key=3 3400:key= 16000:key=* 16150:key= 17000:key=1 17150:key= 21000:snap=lives
+            24000:key=3 24100:key= 24500:snap=again 25000:key=3 25100:key= 30500:snap=back" \
+            dd digdug-dips "$kit/src" $dd_opts 'note "DIGDUG [0-9]+/s 0 late"'
+        mnt=$out/mnt-digdug; mkdir -p "$mnt"
+        hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mnt" "$out/card-digdug-dips.cdr"
+        dip=$(od -An -tx1 -N16 "$mnt/ARCADE/digdug.dip" 2>/dev/null | tr -d ' \n')
+        size=$(wc -c < "$mnt/ARCADE/digdug.dip" 2>/dev/null || echo none)
+        detach "$mnt"
+        case $dip in 444950530102d924*) echo "  macOS: /ARCADE/digdug.dip is $size bytes: $dip (lives 5)" ;;
+        *) echo "  FAIL: /ARCADE/digdug.dip is $size bytes: $dip"; status=1 ;; esac
+        card_fsck digdug-dips "MS-DOS FAT32"
+        # shellcheck disable=SC2086
+        PC_CARD=$out/card-digdug-dips.cdr PC_NEED0=/ARCADE/digdug.zip PC_END=18000 PC_SCRIPT="12000:key=* 12150:key=
+            13000:key=1 13150:key= 17500:snap=lives" \
+            dd digdug-dips-kept "$kit/src" $dd_opts 'note "DIGDUG [0-9]+/s 0 late"'
+        # shellcheck disable=SC2086
+        PC_CARD=$out/card-digdug-nodips.cdr PC_NEED0=/ARCADE/digdug.zip PC_END=18000 PC_SCRIPT="12000:key=* 12150:key=
+            13000:key=1 13150:key= 17500:snap=lives" \
+            dd digdug-dips-none "$kit/src" $dd_opts 'note "DIGDUG [0-9]+/s 0 late"'
+        mkdir -p "$mnt"
+        hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mnt" "$out/card-digdug-nodips.cdr"
+        if [ -e "$mnt/ARCADE/digdug.dip" ]; then echo "  FAIL: a card whose page was never opened has digdug.dip"; status=1
+        else echo "  macOS: no digdug.dip where the page was never opened"; fi
+        detach "$mnt"
+        # the file as firmware 1.14's menu makes it (USES dips): 16 zeros,
+        # read as MAME's defaults, and the page's change written into it
+        tree=$out/tree-digdug-dips-menu
+        rm -rf "$tree"; mkdir -p "$tree/ARCADE" "$tree/PLUGINS/ARCADE"
+        cp "$DIGDUG_ZIP" "$tree/ARCADE/digdug.zip"
+        head -c 16 /dev/zero > "$tree/ARCADE/digdug.dip"
+        "$kit/tools/mkcard.sh" "$tree" "$out/card-digdug-menu.cdr" fat32 mbr >/dev/null
+        # shellcheck disable=SC2086
+        PC_CARD=$out/card-digdug-menu.cdr PC_NEED0=/ARCADE/digdug.zip PC_END=6000 PC_SCRIPT="2000:key=3 2100:key=
+            2400:joy=down 2500:joy= 2600:joy=right 2700:joy= 3000:key=3 3100:key= 5900:snap=after" \
+            dd digdug-dips-menu "$kit/src" $dd_opts 'note "DIGDUG [0-9]+/s 0 late"'
+        mkdir -p "$mnt"
+        hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mnt" "$out/card-digdug-menu.cdr"
+        dip=$(od -An -tx1 -N16 "$mnt/ARCADE/digdug.dip" 2>/dev/null | tr -d ' \n')
+        detach "$mnt"
+        case $dip in 444950530102d924*) echo "  macOS: the menu's digdug.dip now has lives 5: $dip" ;;
+        *) echo "  FAIL: the menu's digdug.dip is $dip"; status=1 ;; esac
+        card_fsck digdug-menu "MS-DOS FAT32"
+    fi
+fi
 # ---- the examples ----
 # (left out with examples/: tools/new-plugin.py --examples keeps them)
 

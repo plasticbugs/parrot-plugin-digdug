@@ -34,5 +34,11 @@ uint32_t ddg_us(void);
 // after the ROMs are in place (ddroms.h): the picture's tables, the board
 // at power on with the EAROM's 64 bytes (NULL: a new one), the loop
 void ddg_start(const uint8_t *earom);
+// the board at power on again (its switches changed), the picture kept
+// as the console has it and drawn whole again
+void ddg_restart(const uint8_t *earom);
+// the whole picture drawn again over whatever the console shows (the
+// settings page's), the board carrying on
+void ddg_redraw(void);
 // one list into out (CVF_LIST_MAX of room); returns its length
 size_t ddg_list(uint8_t *out, const ddg_in_t *in);

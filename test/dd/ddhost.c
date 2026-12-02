@@ -1,7 +1,7 @@
 // test/dd/ddhost.c -- the plugin's board and picture on the Mac, against
 // MAME 0.288 (test/dd/compare.sh). Not for the cart.
 //
-//   ddhost ZIP OUT [-frames N] [-script FILE] [-pixevery N] [-noidle] [-cv] [-cvcheck N]
+//   ddhost ZIP OUT [-frames N] [-script FILE] [-pixevery N] [-noidle] [-cv] [-cvcheck N] [-dsw A B]
 //
 // ZIP is the user's MAME set (digdug.zip), read as the cart reads it: each
 // ROM by its size and CRC-32 (src/ddroms.c, lib/arcade's arcroms.c). OUT
@@ -17,6 +17,9 @@
 //                at the same frames as model.pix. -cvcheck N: every N
 //                frames, the picture as drawn a change at a time is
 //                checked against the same picture drawn whole.
+//   -dsw A B     the DIP switches, DSWA and DSWB in hex as MAME's ports
+//                read them (MAME's defaults: 99 24); compare.sh gives MAME
+//                the same through a cfg file
 //
 // It runs the board a list at a time, as the cart does (lib/arcade's
 // arcrun.h), and the frames come as the board makes them.
@@ -146,7 +149,7 @@ static void on_tap(int cpu, uint16_t a, uint8_t d) {
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage: ddhost ZIP OUT [-frames N] [-script FILE] [-pixevery N] [-noidle] [-cv] [-cvcheck N]\n");
+        fprintf(stderr, "usage: ddhost ZIP OUT [-frames N] [-script FILE] [-pixevery N] [-noidle] [-cv] [-cvcheck N] [-dsw A B]\n");
         return 2;
     }
     const char *zip = argv[1], *out = argv[2], *script_path = NULL;
@@ -158,6 +161,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-noidle")) idle = 0;
         else if (!strcmp(argv[i], "-cv")) cv = 1;
         else if (!strcmp(argv[i], "-cvcheck") && i + 1 < argc) cv = 1, cvcheck = (uint32_t)atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-dsw") && i + 2 < argc) {
+            dd_dswa = (uint8_t)strtoul(argv[++i], NULL, 16);
+            dd_dswb = (uint8_t)strtoul(argv[++i], NULL, 16);
+        }
         else {
             fprintf(stderr, "ddhost: %s?\n", argv[i]);
             return 2;
