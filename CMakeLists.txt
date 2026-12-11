@@ -47,13 +47,13 @@ cvcart_features(dig_dug PADS CARD)
 # every interrupt endpoint in software, and the Xbox pads) the plugin no
 # longer fit below the launch block at -O3. Only core 0 runs it.
 file(GLOB_RECURSE usb_os ${PICO_TINYUSB_PATH}/src/*.c)
-foreach(f cvpad.c swpro.c hidpad.c xinput.c cvusb.c)
+foreach(f cvpad.c swpro.c sw2pro.c cvpadtab.c hidpad.c xinput.c cvusb.c)
     list(APPEND usb_os ${PARROTCART_SDK}/sdk/${f})
 endforeach()
 set_property(SOURCE ${usb_os} APPEND PROPERTY COMPILE_OPTIONS -Os)
 
 # The plugin (docs/plugin-rules.md): the ID is yours for good; the version
 # is the release's tag without its v.
-cvcart_plugin(dig_dug ID parrotcart.digdug NAME "Dig Dug" VERSION 0.1.6 BY "Parrot Cart"
+cvcart_plugin(dig_dug ID parrotcart.digdug NAME "Dig Dug" VERSION 0.1.8 BY "Parrot Cart"
               ICON src/icon.txt README CART-README.md FILE DIGDUG.CVP
               NEEDS /ARCADE/digdug.zip USES dips)

@@ -27,6 +27,14 @@
 // next time it starts. Older menus write no needs block (cvn_of: NULL).
 // A plugin uses them through cvsd.h (cvsd_need, cvsd_need_bad).
 //
+// The pad table's place (firmware 1.17): the last 8 bytes of the 1K, after
+// the needs block, say where the firmware's pad table (cvpadtab.h) is in
+// flash. The menu writes them with each launch and says so with api 2
+// (CVL_API_PADS); an older menu writes api 1 and leaves them alone (garbage,
+// or an older launch's). A plugin believes them only with api 2, and only
+// once the table there checks out (magic, format and CRC-32: cvpt_check).
+// Older plugins read neither api nor these bytes.
+//
 // Portable C, header-only: the firmware, the plugins and the host tests use it.
 #pragma once
 #include <stdbool.h>
@@ -38,7 +46,8 @@
 #define CVL_SIZE    0x400u
 #define CVL_LAUNCH  0x314C5643u            // "CVL1"
 #define CVL_RETURN  0x31525643u            // "CVR1"
-#define CVL_API     1
+#define CVL_API     2                      // 1: before the pad table's place (CVT_OFF)
+#define CVL_API_PADS 2
 
 // where the menu comes back to: the card's folder back_dir; Home; the
 // Plugin Manager (back_dir its folder, "/PLUGINS/GAMES"); a group on Home
@@ -140,6 +149,25 @@ static inline cvn_t *cvn_of(const cvl_t *b, cvn_t *n) {
     return left ? NULL : n;
 }
 
+// ---- the pad table's place -------------------------------------------------------------
+#define CVT_OFF     0x3F8u                 // from CVL_ADDR: the 1K's last 8 bytes
+
+typedef struct {
+    uint32_t at;                           // the table's offset in flash (from its start) | its format << 24
+    uint32_t crc;                          // its CRC-32, as its header has it
+} cvt_t;
+_Static_assert(CVN_OFF + sizeof(cvn_t) <= CVT_OFF, "the needs block ends before the pad table's place");
+_Static_assert(CVT_OFF + sizeof(cvt_t) == CVL_SIZE, "the pad table's place ends the 1K");
+
+// the pad table's flash offset for the launch block b, or 0 (an older menu,
+// no table, a block that isn't one); *format and *crc what it says of it
+static inline uint32_t cvt_of(const cvl_t *b, const cvt_t *t, uint8_t *format, uint32_t *crc) {
+    if (b->api < CVL_API_PADS || (b->magic != CVL_LAUNCH && b->magic != CVL_RETURN) || !t->at) return 0;
+    *format = (uint8_t)(t->at >> 24);
+    *crc = t->crc;
+    return t->at & 0xFFFFFFu;
+}
+
 // a plugin, going back: the block it was launched with, now a return, with a
 // note for the menu (NULL: none). Then the plugin reboots into the menu.
 static inline void cvl_return(cvl_t *b, const char *note) {
@@ -155,5 +183,8 @@ static inline void cvl_return(cvl_t *b, const char *note) {
 #endif
 #ifndef CVN_BLOCK
 #define CVN_BLOCK ((cvn_t *)(CVL_ADDR + CVN_OFF))
+#endif
+#ifndef CVT_BLOCK
+#define CVT_BLOCK ((cvt_t *)(CVL_ADDR + CVT_OFF))
 #endif
 
