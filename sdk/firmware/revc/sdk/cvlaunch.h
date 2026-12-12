@@ -53,7 +53,13 @@
 // Plugin Manager (back_dir its folder, "/PLUGINS/GAMES"); a group on Home
 // (back_dir its folder, "/PLUGINS" for Apps). back_row and back_index: the
 // entry the bar was on.
-enum { CVL_BACK_CARD, CVL_BACK_HOME, CVL_BACK_PLUGINS, CVL_BACK_GROUP };
+enum { CVL_BACK_CARD, CVL_BACK_HOME, CVL_BACK_PLUGINS, CVL_BACK_GROUP, CVL_BACK_PIN, CVL_BACK_LIST };
+// (1.18) CVL_BACK_PIN: Home, the bar on the pin of the plugin started.
+// CVL_BACK_LIST: the game list the plugin opened (a pin's, or a folder
+// row's plugin that needs a game): the card's folder the file is in, the
+// bar on back_row of entry back_index; back_dir where the list came from,
+// "" for the plugin's pin on Home, or the group's folder ("/PLUGINS" for
+// Apps). An older menu goes to the card's folder back_dir for either.
 
 typedef struct {
     uint32_t magic, api, size;             // size: sizeof(cvl_t)
@@ -68,7 +74,8 @@ typedef struct {
     char path[256];                        // the file to open, "/NES/Mega Man 2.nes"; "" for none
     char back_dir[256];                    // the folder ("" the root); see CVL_BACK_*
     char note[33];                         // CVL_RETURN: the menu's bottom line, once ("" for none)
-    uint8_t pad[3];
+    uint8_t flags;                         // CVL_F_* (1.18; older menus leave 0)
+    uint8_t pad[2];
     uint32_t crc;                          // CRC-32 of all before it
 } cvl_t;
 _Static_assert(sizeof(cvl_t) <= CVL_SIZE, "the block fits its 1K");
@@ -175,6 +182,17 @@ static inline void cvl_return(cvl_t *b, const char *note) {
     memset(b->note, 0, sizeof b->note);
     if (note) strncpy(b->note, note, sizeof b->note - 1);
     cvl_seal(b);
+}
+
+// flags: the menu's settings for the plugin (firmware 1.18)
+#define CVL_F_LIGHT_OFF  1u                // the cart's LED stays dark (About this cart: Light Off)
+
+// A plugin at its start: does the menu that started it want the LED dark?
+// The magic and the size only, no CRC (a plugin's code is in its RAM, and
+// cvl_crc costs 500 bytes where it's inlined): enough for a light. An older
+// menu leaves the flags 0, and so the LED as it always was.
+static inline bool cvl_light_off(const cvl_t *b) {
+    return (b->magic == CVL_LAUNCH || b->magic == CVL_RETURN) && b->size == sizeof *b && (b->flags & CVL_F_LIGHT_OFF);
 }
 
 // On the cart: the blocks themselves (a host test has its own)
